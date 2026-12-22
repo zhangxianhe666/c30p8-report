@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=5,user-scalable=yes,viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" href="data:,">
+<title>C30P8混凝土配合比检测报告</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:#e8eaed;color:#1f2328;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Helvetica Neue",Arial,sans-serif}
+  body{min-height:100vh}
+  header{position:fixed;top:0;left:0;right:0;z-index:20;background:#fff;border-bottom:1px solid #e3e6ea;
+    padding-top:env(safe-area-inset-top)}
+  .hd{height:46px;display:flex;align-items:center;justify-content:center;padding:0 14px}
+  .hd h1{margin:0;font-size:15px;font-weight:600;line-height:1.25;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  main{padding:calc(58px + env(safe-area-inset-top)) 0 calc(84px + env(safe-area-inset-bottom))}
+  #pages{display:flex;flex-direction:column;align-items:center;gap:10px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .page{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.18);line-height:0;flex:none}
+  .page canvas{display:block}
+  #status{padding:60px 20px;text-align:center;color:#5b6470;font-size:14px}
+  .spinner{width:28px;height:28px;margin:0 auto 14px;border:3px solid #cfd5dc;border-top-color:#2f6fed;border-radius:50%;animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .fallback{display:none;margin-top:14px}
+  .fallback a{display:inline-block;padding:10px 20px;border-radius:8px;background:#2f6fed;color:#fff;text-decoration:none;font-size:15px}
+  #zoom{position:fixed;right:14px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:20;display:flex;flex-direction:column;background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.16);overflow:hidden;opacity:0;transition:opacity .25s;pointer-events:none}
+  #zoom.on{opacity:1;pointer-events:auto}
+  #zoom button{width:44px;height:44px;border:0;background:#fff;font-size:22px;line-height:1;color:#2b3138;font-weight:400}
+  #zoom button:active{background:#eef1f5}
+  #zoom button + button{border-top:1px solid #eceff2}
+</style>
+</head>
+<body>
+<header><div class="hd"><h1>C30P8混凝土配合比检测报告</h1></div></header>
+<main>
+  <div id="pages"></div>
+  <div id="status"><div class="spinner"></div><div>正在加载 PDF…</div>
+    <div class="fallback"><a id="direct" href="report.pdf">打开 PDF</a></div>
+  </div>
+</main>
+<div id="zoom" aria-label="缩放"><button id="zin" aria-label="放大">＋</button><button id="zout" aria-label="缩小">－</button></div>
+<script src="pdfjs/pdf.min.js"></script>
+<script>
+(function(){
+  var pdfjsLib = window['pdfjsLib'];
+  var pagesEl = document.getElementById('pages');
+  var statusEl = document.getElementById('status');
+  var zoomEl = document.getElementById('zoom');
+  var pdfDoc = null, zoom = 1, baseWidth = 0;
+  var MAX_ZOOM = 3, MIN_ZOOM = 1, DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+  var renderSeq = 0, rendering = false, pending = false;
+
+  function fail(){ statusEl.querySelector('div:nth-child(2)').textContent = '加载失败'; statusEl.querySelector('.spinner').style.display='none'; statusEl.querySelector('.fallback').style.display='block'; }
+
+  if(!pdfjsLib){ fail(); return; }
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdfjs/pdf.worker.min.js';
+
+  var task = pdfjsLib.getDocument({ url: 'report.pdf', cMapUrl: 'pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: 'pdfjs/standard_fonts/' });
+  task.promise.then(function(doc){
+    pdfDoc = doc;
+    return renderAll(true);
+  }).catch(function(err){
+    console.error('PDF load error', err);
+    fail();
+  });
+
+  function layoutBase(){
+    var vw = document.documentElement.clientWidth || window.innerWidth;
+    baseWidth = Math.max(280, Math.min(vw, 920));
+  }
+
+  function queueRender(){
+    if(rendering){ pending = true; return; }
+    renderAll(false);
+  }
+
+  function renderAll(first){
+    if(rendering){ pending = true; return; }
+    rendering = true; pending = false;
+    var seq = ++renderSeq;
+    layoutBase();
+    var cssWidth = Math.round(baseWidth * zoom);
+    var tasks = [];
+    for(var i = 1; i <= pdfDoc.numPages; i++){ tasks.push(renderPage(i, cssWidth, seq)); }
+    Promise.all(tasks).then(function(){
+      rendering = false;
+      if(pending){ pending = false; renderAll(false); return; }
+      if(first){
+        statusEl.style.display = 'none';
+        zoomEl.classList.add('on');
+      }
+      if(seq === renderSeq && pending === false){ /* up to date */ }
+    }).catch(function(err){
+      console.error('PDF render error', err);
+      rendering = false;
+      if(first){ fail(); }
+    });
+  }
+
+  function renderPage(pageNo, cssWidth, seq){
+    return pdfDoc.getPage(pageNo).then(function(page){
+      if(seq !== renderSeq) return;
+      var vp1 = page.getViewport({ scale: 1 });
+      var outScale = (cssWidth / vp1.width) * DPR;
+      var vp = page.getViewport({ scale: outScale });
+      var holder = pagesEl.children[pageNo - 1];
+      if(!holder){
+        holder = document.createElement('div');
+        holder.className = 'page';
+        pagesEl.appendChild(holder);
+      }
+      var canvas = document.createElement('canvas');
+      canvas.width = Math.floor(vp.width);
+      canvas.height = Math.floor(vp.height);
+      canvas.style.width = cssWidth + 'px';
+      canvas.style.height = Math.floor(vp.height / (outScale / 1)) + 'px';
+      // height in CSS px: cssWidth * (vp1.height / vp1.width)
+      canvas.style.height = Math.round(cssWidth * vp1.height / vp1.width) + 'px';
+      return page.render({ canvasContext: canvas.getContext('2d', { alpha: false }), viewport: vp }).promise.then(function(){
+        if(seq !== renderSeq) return;
+        holder.innerHTML = '';
+        holder.appendChild(canvas);
+      });
+    });
+  }
+
+  function setZoom(next){
+    next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(next * 100) / 100));
+    if(next === zoom) return;
+    zoom = next;
+    queueRender();
+  }
+  document.getElementById('zin').addEventListener('click', function(){ setZoom(zoom + 0.25); });
+  document.getElementById('zout').addEventListener('click', function(){ setZoom(zoom - 0.25); });
+
+  var rTimer = null;
+  window.addEventListener('resize', function(){
+    if(!pdfDoc) return;
+    clearTimeout(rTimer);
+    rTimer = setTimeout(function(){ queueRender(); }, 180);
+  });
+
+  // Double-tap toggles zoom for convenience (only when tapping the page area, not controls)
+  var lastTap = 0, lastX = 0, lastY = 0;
+  pagesEl.addEventListener('touchend', function(e){
+    if(e.changedTouches.length !== 1) return;
+    var t = e.changedTouches[0], now = Date.now();
+    if(now - lastTap < 300 && Math.abs(t.clientX - lastX) < 24 && Math.abs(t.clientY - lastY) < 24){
+      setZoom(zoom > 1 ? 1 : 2);
+      lastTap = 0;
+    } else {
+      lastTap = now; lastX = t.clientX; lastY = t.clientY;
+    }
+  }, {passive:true});
+})();
+</script>
+</body>
+</html>
