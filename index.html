@@ -2,20 +2,20 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=5,user-scalable=yes,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="format-detection" content="telephone=no">
 <link rel="icon" href="data:,">
 <title>C30P8混凝土配合比检测报告</title>
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{margin:0;padding:0;background:#e8eaed;color:#1f2328;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Helvetica Neue",Arial,sans-serif}
-  body{min-height:100vh}
+  html,body{margin:0;padding:0;background:#e8eaed;color:#1f2328;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Helvetica Neue",Arial,sans-serif;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  body{min-height:100vh;overflow-x:hidden;touch-action:pan-y}
   header{position:fixed;top:0;left:0;right:0;z-index:20;background:#fff;border-bottom:1px solid #e3e6ea;
     padding-top:env(safe-area-inset-top)}
   .hd{height:46px;display:flex;align-items:center;justify-content:center;padding:0 14px}
   .hd h1{margin:0;font-size:15px;font-weight:600;line-height:1.25;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   main{padding:calc(58px + env(safe-area-inset-top)) 0 calc(14px + env(safe-area-inset-bottom))}
-  #pages{display:flex;flex-direction:column;align-items:center;gap:10px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  #pages{display:flex;flex-direction:column;align-items:center;gap:10px;overflow-x:hidden;touch-action:pan-y}
   #pages.fit{justify-content:center}
   .page{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.18);line-height:0;flex:none}
   .page canvas{display:block}
@@ -79,10 +79,6 @@
     fitZoom = Math.max(0.25, Math.floor((fitW / baseWidth) * 1000) / 1000);
   }
 
-  function clampZoom(z){
-    return Math.max(fitZoom, Math.min(MAX_ZOOM, Math.round(z * 100) / 100));
-  }
-
   function queueRender(){
     if(rendering){ pending = true; return; }
     renderAll(false);
@@ -93,8 +89,8 @@
     rendering = true; pending = false;
     var seq = ++renderSeq;
     computeFit();
-    if(fitMode){ zoom = fitZoom; }
-    else if(zoom < fitZoom){ zoom = fitZoom; fitMode = true; }
+    fitMode = true;
+    zoom = fitZoom;
     if(fitMode){
       pagesEl.classList.add('fit');
       var top = pagesEl.getBoundingClientRect().top;
@@ -149,34 +145,32 @@
     });
   }
 
-  function setZoom(next){
-    var toFit = next <= fitZoom + 0.005;
-    var target = toFit ? fitZoom : clampZoom(next);
-    if(toFit === fitMode && Math.abs(target - zoom) < 0.001) return;
-    fitMode = toFit;
-    zoom = target;
-    queueRender();
-  }
   var rTimer = null;
   window.addEventListener('resize', function(){
     if(!pdfDoc) return;
     clearTimeout(rTimer);
     rTimer = setTimeout(function(){ queueRender(); }, 180);
   });
+  window.addEventListener('orientationchange', function(){
+    if(!pdfDoc) return;
+    clearTimeout(rTimer);
+    rTimer = setTimeout(function(){ queueRender(); }, 260);
+  });
 
-  // Double-tap toggles zoom for convenience (only when tapping the page area, not controls)
-  var lastTap = 0, lastX = 0, lastY = 0;
-  pagesEl.addEventListener('touchend', function(e){
-    if(e.changedTouches.length !== 1) return;
-    var t = e.changedTouches[0], now = Date.now();
-    if(now - lastTap < 300 && Math.abs(t.clientX - lastX) < 24 && Math.abs(t.clientY - lastY) < 24){
-      if(fitMode){ setZoom(Math.max(1.5, Math.min(2.5, fitZoom * 2))); }
-      else { setZoom(fitZoom); }
-      lastTap = 0;
-    } else {
-      lastTap = now; lastX = t.clientX; lastY = t.clientY;
-    }
-  }, {passive:true});
+  // 锁定缩放：禁用双击放大、双指捏合及 iOS 手势缩放
+  document.addEventListener('dblclick', function(e){ e.preventDefault(); }, {passive:false});
+  document.addEventListener('gesturestart', function(e){ e.preventDefault(); }, {passive:false});
+  document.addEventListener('gesturechange', function(e){ e.preventDefault(); }, {passive:false});
+  document.addEventListener('gestureend', function(e){ e.preventDefault(); }, {passive:false});
+  document.addEventListener('touchstart', function(e){
+    if(e.touches && e.touches.length > 1){ e.preventDefault(); }
+  }, {passive:false});
+  document.addEventListener('touchmove', function(e){
+    if(e.touches && e.touches.length > 1){ e.preventDefault(); }
+  }, {passive:false});
+  document.addEventListener('wheel', function(e){
+    if(e.ctrlKey || e.metaKey){ e.preventDefault(); }
+  }, {passive:false});
 })();
 </script>
 </body>
