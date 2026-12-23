@@ -8,14 +8,14 @@
 <title>C30P8混凝土配合比检测报告</title>
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{margin:0;padding:0;background:#e8eaed;color:#1f2328;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Helvetica Neue",Arial,sans-serif;-webkit-text-size-adjust:100%;text-size-adjust:100%}
-  body{min-height:100vh;overflow-x:hidden;touch-action:pan-y}
+  html,body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;margin:0;padding:0;background:#e8eaed;color:#1f2328;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Helvetica Neue",Arial,sans-serif;-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  #lock{position:fixed;top:0;left:0;width:100%;height:100%;overflow:hidden;transform-origin:0 0;will-change:transform;touch-action:none}
   header{position:fixed;top:0;left:0;right:0;z-index:20;background:#fff;border-bottom:1px solid #e3e6ea;
     padding-top:env(safe-area-inset-top)}
   .hd{height:46px;display:flex;align-items:center;justify-content:center;padding:0 14px}
   .hd h1{margin:0;font-size:15px;font-weight:600;line-height:1.25;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   main{padding:calc(58px + env(safe-area-inset-top)) 0 calc(14px + env(safe-area-inset-bottom))}
-  #pages{display:flex;flex-direction:column;align-items:center;gap:10px;overflow-x:hidden;touch-action:pan-y}
+  #pages{display:flex;flex-direction:column;align-items:center;gap:10px;overflow:hidden;touch-action:none}
   #pages.fit{justify-content:center}
   .page{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.18);line-height:0;flex:none}
   .page canvas{display:block}
@@ -27,6 +27,7 @@
 </style>
 </head>
 <body>
+<div id="lock">
 <header><div class="hd"><h1>C30P8混凝土配合比检测报告</h1></div></header>
 <main>
   <div id="pages"></div>
@@ -34,6 +35,7 @@
     <div class="fallback"><a id="direct" href="report.pdf">打开 PDF</a></div>
   </div>
 </main>
+</div>
 <script src="pdfjs/pdf.min.js"></script>
 <script>
 (function(){
@@ -70,10 +72,15 @@
     baseWidth = Math.max(280, Math.min(vw, 920));
   }
 
+  function mainTop(){
+    var m = document.querySelector('main');
+    return parseFloat(getComputedStyle(m).paddingTop) || 58;
+  }
+
   // 计算“整页一屏可见”的缩放比例：宽、高都不超出可视区
   function computeFit(){
     layoutBase();
-    var top = pagesEl.getBoundingClientRect().top;
+    var top = mainTop();
     var availH = Math.max(120, window.innerHeight - top - 14);
     var fitW = Math.min(baseWidth, availH / pageRatio);
     fitZoom = Math.max(0.25, Math.floor((fitW / baseWidth) * 1000) / 1000);
@@ -93,7 +100,7 @@
     zoom = fitZoom;
     if(fitMode){
       pagesEl.classList.add('fit');
-      var top = pagesEl.getBoundingClientRect().top;
+      var top = mainTop();
       pagesEl.style.minHeight = Math.max(0, window.innerHeight - top - 8) + 'px';
     } else {
       pagesEl.classList.remove('fit');
@@ -157,7 +164,26 @@
     rTimer = setTimeout(function(){ queueRender(); }, 260);
   });
 
-  // 锁定缩放：禁用双击放大、双指捏合及 iOS 手势缩放
+  // 兜底锁定缩放：即使客户端忽略 viewport / gesture 拦截，也用 visualViewport 反向补偿
+  var lockEl = document.getElementById('lock');
+  var vv = window.visualViewport;
+  function syncLock(){
+    if(!vv || !lockEl) return;
+    var s = vv.scale || 1;
+    var ox = vv.offsetLeft || 0, oy = vv.offsetTop || 0;
+    if(Math.abs(s - 1) < 0.003 && Math.abs(ox) < 0.5 && Math.abs(oy) < 0.5){
+      lockEl.style.transform = '';
+    } else {
+      lockEl.style.transform = 'translate(' + ox + 'px,' + oy + 'px) scale(' + (1 / s) + ')';
+    }
+  }
+  if(vv){
+    vv.addEventListener('resize', syncLock);
+    vv.addEventListener('scroll', syncLock);
+    syncLock();
+  }
+
+  // 锁定缩放：禁用双击放大、双指捏合、手势缩放、Ctrl+滚轮 / 快捷键缩放
   document.addEventListener('dblclick', function(e){ e.preventDefault(); }, {passive:false});
   document.addEventListener('gesturestart', function(e){ e.preventDefault(); }, {passive:false});
   document.addEventListener('gesturechange', function(e){ e.preventDefault(); }, {passive:false});
@@ -168,8 +194,14 @@
   document.addEventListener('touchmove', function(e){
     if(e.touches && e.touches.length > 1){ e.preventDefault(); }
   }, {passive:false});
+  document.addEventListener('touchend', function(e){
+    if(e.touches && e.touches.length > 1){ e.preventDefault(); }
+  }, {passive:false});
   document.addEventListener('wheel', function(e){
     if(e.ctrlKey || e.metaKey){ e.preventDefault(); }
+  }, {passive:false});
+  window.addEventListener('keydown', function(e){
+    if((e.ctrlKey || e.metaKey) && (e.key === '+' || e.key === '-' || e.key === '=' || e.key === '0')){ e.preventDefault(); }
   }, {passive:false});
 })();
 </script>
