@@ -15,7 +15,9 @@
   .hd{height:46px;display:flex;align-items:center;justify-content:center;padding:0 14px}
   .hd h1{margin:0;font-size:15px;font-weight:600;line-height:1.25;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   main{padding:calc(58px + env(safe-area-inset-top)) 0 calc(84px + env(safe-area-inset-bottom))}
+  body.fit-page main{padding-bottom:calc(8px + env(safe-area-inset-bottom))}
   #pages{display:flex;flex-direction:column;align-items:center;gap:10px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  #pages.fit{justify-content:center}
   .page{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.18);line-height:0;flex:none}
   .page canvas{display:block}
   #status{padding:60px 20px;text-align:center;color:#5b6470;font-size:14px}
@@ -47,7 +49,9 @@
   var statusEl = document.getElementById('status');
   var zoomEl = document.getElementById('zoom');
   var pdfDoc = null, zoom = 1, baseWidth = 0;
-  var MAX_ZOOM = 3, MIN_ZOOM = 1, DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+  var MAX_ZOOM = 3, DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+  var pageRatio = 842 / 596;          // 页高/页宽，加载后按实际 PDF 更新
+  var fitZoom = 1, fitMode = true;    // 默认整页完整显示在一屏内
   var renderSeq = 0, rendering = false, pending = false;
 
   function fail(){ statusEl.querySelector('div:nth-child(2)').textContent = '加载失败'; statusEl.querySelector('.spinner').style.display='none'; statusEl.querySelector('.fallback').style.display='block'; }
@@ -58,6 +62,11 @@
   var task = pdfjsLib.getDocument({ url: 'report.pdf', cMapUrl: 'pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: 'pdfjs/standard_fonts/' });
   task.promise.then(function(doc){
     pdfDoc = doc;
+    return doc.getPage(1).then(function(page){
+      var v = page.getViewport({ scale: 1 });
+      pageRatio = v.height / v.width;
+    });
+  }).then(function(){
     return renderAll(true);
   }).catch(function(err){
     console.error('PDF load error', err);
@@ -69,6 +78,19 @@
     baseWidth = Math.max(280, Math.min(vw, 920));
   }
 
+  // 计算“整页一屏可见”的缩放比例：宽、高都不超出可视区
+  function computeFit(){
+    layoutBase();
+    var top = pagesEl.getBoundingClientRect().top;
+    var availH = Math.max(120, window.innerHeight - top - 14);
+    var fitW = Math.min(baseWidth, availH / pageRatio);
+    fitZoom = Math.max(0.25, Math.floor((fitW / baseWidth) * 1000) / 1000);
+  }
+
+  function clampZoom(z){
+    return Math.max(fitZoom, Math.min(MAX_ZOOM, Math.round(z * 100) / 100));
+  }
+
   function queueRender(){
     if(rendering){ pending = true; return; }
     renderAll(false);
@@ -78,8 +100,22 @@
     if(rendering){ pending = true; return; }
     rendering = true; pending = false;
     var seq = ++renderSeq;
-    layoutBase();
+    computeFit();
+    if(fitMode){ zoom = fitZoom; }
+    else if(zoom < fitZoom){ zoom = fitZoom; fitMode = true; }
+    if(fitMode){
+      pagesEl.classList.add('fit');
+      var top = pagesEl.getBoundingClientRect().top;
+      pagesEl.style.minHeight = Math.max(0, window.innerHeight - top - 8) + 'px';
+      document.body.classList.add('fit-page');
+    } else {
+      pagesEl.classList.remove('fit');
+      pagesEl.style.minHeight = '';
+      document.body.classList.remove('fit-page');
+    }
     var cssWidth = Math.round(baseWidth * zoom);
+    var vwNow = document.documentElement.clientWidth || window.innerWidth;
+    pagesEl.style.alignItems = (cssWidth > vwNow - 1) ? 'flex-start' : 'center';
     var tasks = [];
     for(var i = 1; i <= pdfDoc.numPages; i++){ tasks.push(renderPage(i, cssWidth, seq)); }
     Promise.all(tasks).then(function(){
@@ -125,9 +161,11 @@
   }
 
   function setZoom(next){
-    next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(next * 100) / 100));
-    if(next === zoom) return;
-    zoom = next;
+    var toFit = next <= fitZoom + 0.005;
+    var target = toFit ? fitZoom : clampZoom(next);
+    if(toFit === fitMode && Math.abs(target - zoom) < 0.001) return;
+    fitMode = toFit;
+    zoom = target;
     queueRender();
   }
   document.getElementById('zin').addEventListener('click', function(){ setZoom(zoom + 0.25); });
@@ -146,7 +184,8 @@
     if(e.changedTouches.length !== 1) return;
     var t = e.changedTouches[0], now = Date.now();
     if(now - lastTap < 300 && Math.abs(t.clientX - lastX) < 24 && Math.abs(t.clientY - lastY) < 24){
-      setZoom(zoom > 1 ? 1 : 2);
+      if(fitMode){ setZoom(Math.max(1.5, Math.min(2.5, fitZoom * 2))); }
+      else { setZoom(fitZoom); }
       lastTap = 0;
     } else {
       lastTap = now; lastX = t.clientX; lastY = t.clientY;
