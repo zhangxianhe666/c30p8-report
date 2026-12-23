@@ -14,8 +14,7 @@
     padding-top:env(safe-area-inset-top)}
   .hd{height:46px;display:flex;align-items:center;justify-content:center;padding:0 14px}
   .hd h1{margin:0;font-size:15px;font-weight:600;line-height:1.25;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  main{padding:calc(58px + env(safe-area-inset-top)) 0 calc(84px + env(safe-area-inset-bottom))}
-  body.fit-page main{padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+  main{padding:calc(58px + env(safe-area-inset-top)) 0 calc(14px + env(safe-area-inset-bottom))}
   #pages{display:flex;flex-direction:column;align-items:center;gap:10px;overflow-x:auto;-webkit-overflow-scrolling:touch}
   #pages.fit{justify-content:center}
   .page{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.18);line-height:0;flex:none}
@@ -25,11 +24,6 @@
   @keyframes spin{to{transform:rotate(360deg)}}
   .fallback{display:none;margin-top:14px}
   .fallback a{display:inline-block;padding:10px 20px;border-radius:8px;background:#2f6fed;color:#fff;text-decoration:none;font-size:15px}
-  #zoom{position:fixed;right:14px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:20;display:flex;flex-direction:column;background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.16);overflow:hidden;opacity:0;transition:opacity .25s;pointer-events:none}
-  #zoom.on{opacity:1;pointer-events:auto}
-  #zoom button{width:44px;height:44px;border:0;background:#fff;font-size:22px;line-height:1;color:#2b3138;font-weight:400}
-  #zoom button:active{background:#eef1f5}
-  #zoom button + button{border-top:1px solid #eceff2}
 </style>
 </head>
 <body>
@@ -40,14 +34,12 @@
     <div class="fallback"><a id="direct" href="report.pdf">打开 PDF</a></div>
   </div>
 </main>
-<div id="zoom" aria-label="缩放"><button id="zin" aria-label="放大">＋</button><button id="zout" aria-label="缩小">－</button></div>
 <script src="pdfjs/pdf.min.js"></script>
 <script>
 (function(){
   var pdfjsLib = window['pdfjsLib'];
   var pagesEl = document.getElementById('pages');
   var statusEl = document.getElementById('status');
-  var zoomEl = document.getElementById('zoom');
   var pdfDoc = null, zoom = 1, baseWidth = 0;
   var MAX_ZOOM = 3, DPR = Math.min(window.devicePixelRatio || 1, 2.5);
   var pageRatio = 842 / 596;          // 页高/页宽，加载后按实际 PDF 更新
@@ -107,11 +99,9 @@
       pagesEl.classList.add('fit');
       var top = pagesEl.getBoundingClientRect().top;
       pagesEl.style.minHeight = Math.max(0, window.innerHeight - top - 8) + 'px';
-      document.body.classList.add('fit-page');
     } else {
       pagesEl.classList.remove('fit');
       pagesEl.style.minHeight = '';
-      document.body.classList.remove('fit-page');
     }
     var cssWidth = Math.round(baseWidth * zoom);
     var vwNow = document.documentElement.clientWidth || window.innerWidth;
@@ -123,7 +113,6 @@
       if(pending){ pending = false; renderAll(false); return; }
       if(first){
         statusEl.style.display = 'none';
-        zoomEl.classList.add('on');
       }
       if(seq === renderSeq && pending === false){ /* up to date */ }
     }).catch(function(err){
@@ -168,9 +157,6 @@
     zoom = target;
     queueRender();
   }
-  document.getElementById('zin').addEventListener('click', function(){ setZoom(zoom + 0.25); });
-  document.getElementById('zout').addEventListener('click', function(){ setZoom(zoom - 0.25); });
-
   var rTimer = null;
   window.addEventListener('resize', function(){
     if(!pdfDoc) return;
